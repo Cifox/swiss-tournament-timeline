@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e1011">
+<title>KM SK Örnen 2026/2027</title>
+<style>
+  :root { color-scheme:dark; --paper:#0e1011; --surface:#151718; --surface-raised:#1d2021; --ink:#e8e9e9; --muted:#a0a5a6; --line:#303435; --red:#ff8978; --gold:#e4c16d; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--paper); color:var(--ink); font-family:Arial,Helvetica,sans-serif; }
+  .page { width:min(1400px,100%); margin:0 auto; padding:22px 24px 36px; }
+  .section-heading { display:flex; align-items:end; justify-content:space-between; gap:16px; padding:13px 0 11px; }
+  .title-heading { justify-content:center; padding:25px 0 20px; }
+  .section-heading.title-heading { align-items:center; }
+  h1 { margin:0; background:linear-gradient(105deg,#d0a247 12%,#f0d47a 50%,#c99d46 88%); background-clip:text; -webkit-background-clip:text; color:transparent; font-size:clamp(2rem,4.4vw,2.9rem); font-weight:400; letter-spacing:-.035em; line-height:1.15; text-align:center; }
+  h1::after { display:block; width:clamp(160px,24vw,280px); height:2px; margin:14px auto 0; background:linear-gradient(90deg,transparent,#c99d46 18%,#f0d47a 50%,#c99d46 82%,transparent); content:""; }
+  h2 { margin:0; color:var(--muted); font-size:.86rem; font-weight:400; }
+  .chart-card { overflow:hidden; border:1px solid var(--line); background:var(--surface); box-shadow:0 18px 48px rgb(0 0 0 / .22); }
+  .chart-scroll,.standings-wrap { overflow-x:auto; }
+  .chart-wrap { min-height:310px; padding:10px 10px 0; }
+  .chart { display:block; width:100%; min-width:960px; height:auto; overflow:visible; }
+  .chart-empty { display:grid; min-height:285px; place-content:center; padding:24px; color:var(--muted); text-align:center; }
+  .chart-empty p { max-width:500px; margin:0; font-size:.88rem; line-height:1.5; }
+  .standings-wrap { border:1px solid var(--line); background:var(--surface); box-shadow:0 14px 36px rgb(0 0 0 / .18); }
+  .standings { width:100%; border-collapse:collapse; text-align:left; }
+  .standings th { padding:11px 9px; color:var(--muted); font-size:.72rem; font-weight:400; letter-spacing:.02em; }
+  .standings td { padding:11px 9px; border-top:1px solid var(--line); font-size:.87rem; }
+  .standings th:not(:nth-child(2)),.standings td:not(:nth-child(2)) { text-align:center; }
+  .standings td:first-child { width:42px; color:var(--muted); }
+  .standings td:last-child { color:var(--gold); font-weight:600; }
+  .standings .name-cell { font-weight:500; }
+  .player-mark { display:inline-block; width:15px; height:3px; margin:0 7px 3px 0; border-radius:3px; vertical-align:middle; }
+  .leader-row { background:#202324; }
+  .standings tbody tr:not(.leader-row):hover { background:var(--surface-raised); }
+  .error { padding:18px 9px !important; color:var(--red); text-align:left !important; }
+  @media(max-width:720px) { .page { padding:14px 10px 24px; } .section-heading { align-items:flex-start; flex-direction:column; gap:4px; } }
+  @media print {
+    @page { size:A4 landscape; margin:12mm; }
+    body { background:white; print-color-adjust:exact; -webkit-print-color-adjust:exact; }
+    .page { width:100%; padding:0; }
+    .chart-card { break-inside:avoid; }
+    .chart-wrap { min-height:0; }
+    .standings td { padding:6px 8px; }
+  }
+</style>
+</head>
+<body>
+<main class="page">
+  <section aria-labelledby="chartTitle">
+    <div class="section-heading title-heading">
+      <h1 id="chartTitle">KM SK Örnen 2026/2027</h1>
+    </div>
+    <div class="chart-card">
+      <div class="chart-scroll">
+        <div class="chart-wrap" id="chartArea">
+          <div class="chart-empty"><p>Hämtar turneringsresultat …</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section aria-labelledby="standingsTitle">
+    <div class="section-heading">
+      <h2 id="standingsTitle">Ställning</h2>
+    </div>
+    <div class="standings-wrap">
+      <table class="standings">
+        <thead><tr><th>Plats</th><th>Spelare</th><th>Sp</th><th>V</th><th>R</th><th>F</th><th>Poäng</th></tr></thead>
+        <tbody id="standingsBody"><tr><td colspan="7">Hämtar resultat …</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<script>
+(() => {
+  const spreadsheetId = "16mSxXAlRNyWX0Ic2_AAuWwLpDerAkdfeEU-OKUxHpRY";
+  const roundNames = ["Round 1","Round 2","Round 3","Round 4","Round 5","Round 6","Round 7"];
+  const palette = ["#57d6ad","#ff806e","#70b6ff","#e8c35e","#c79bff","#48d7cd","#ffa45f","#acd66a","#f18db6","#aab9cf","#7bd18d","#ef986e","#83d0e7","#d7b26a","#d39ac4","#69dbc0","#ffbc65","#c0db73","#ed9d91","#8caeff","#edc178","#a99bff","#8cd6a5","#ff91a0"];
+  const chartArea = document.getElementById("chartArea");
+  const standingsBody = document.getElementById("standingsBody");
+
+  function normalize(value) {
+    return String(value || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  }
+
+  function resultCode(value) {
+    const result = normalize(value).replace(/\s/g, "");
+    if (["w","1-0","1","white","vit","vinstvit"].includes(result)) return "W";
+    if (["l","0-1","black","svart","vinstsvart"].includes(result)) return "L";
+    if (["d","1/2-1/2","0.5-0.5","½-½","remi","draw","oavgjort"].includes(result)) return "D";
+    if (["bye","frirond"].includes(result)) return "BYE";
+    return "";
+  }
+
+  function emptyPlayer(name) {
+    return { name, rating:0, seed:Number.MAX_SAFE_INTEGER, score:0, wins:0, draws:0, losses:0, played:0, buchholz:0, results:[] };
+  }
+
+  function recordGame(players, roundNumber, whiteName, blackName, result, whiteRating, blackRating) {
+    const white = String(whiteName || "").trim();
+    const black = String(blackName || "").trim();
+    if (!white) return false;
+    if (!players.has(white)) players.set(white, emptyPlayer(white));
+    const whitePlayer = players.get(white);
+    if (Number(whiteRating) > 0) whitePlayer.rating = Number(whiteRating);
+    if (normalize(black) === "bye" || result === "BYE") {
+      whitePlayer.score += 1;
+      whitePlayer.wins++;
+      whitePlayer.played++;
+      whitePlayer.results.push({ round:roundNumber, opponent:"Frirond", result:"+1", points:1 });
+      return true;
+    }
+    if (!black || !result) return false;
+    if (!players.has(black)) players.set(black, emptyPlayer(black));
+    const blackPlayer = players.get(black);
+    if (Number(blackRating) > 0) blackPlayer.rating = Number(blackRating);
+    if (result === "W") {
+      whitePlayer.score += 1; whitePlayer.wins++; blackPlayer.losses++;
+    } else if (result === "L") {
+      blackPlayer.score += 1; blackPlayer.wins++; whitePlayer.losses++;
+    } else if (result === "D") {
+      whitePlayer.score += .5; blackPlayer.score += .5;
+      whitePlayer.draws++; blackPlayer.draws++;
+    } else return false;
+    whitePlayer.played++; blackPlayer.played++;
+    whitePlayer.results.push({ round:roundNumber, opponent:black, result, points:result === "W" ? 1 : result === "D" ? .5 : 0 });
+    blackPlayer.results.push({ round:roundNumber, opponent:white, result:result === "L" ? "W" : result === "D" ? "D" : "L", points:result === "L" ? 1 : result === "D" ? .5 : 0 });
+    return true;
+  }
+
+  function decodeRoundRows(roundNumber, rows, players) {
+    const headerIndex = rows.findIndex(row =>
+      row.some(cell => ["white","vit"].includes(normalize(cell))) &&
+      row.some(cell => ["black","svart"].includes(normalize(cell))) &&
+      row.some(cell => ["result","resultat"].includes(normalize(cell)))
+    );
+    if (headerIndex < 0) throw new Error(`Kolumnrubriker kunde inte hittas i fliken Round ${roundNumber}.`);
+    const header = rows[headerIndex].map(normalize);
+    const column = aliases => header.findIndex(cell => aliases.includes(cell));
+    const whiteColumn = column(["white","vit"]);
+    const blackColumn = column(["black","svart"]);
+    const resultColumn = column(["result","resultat"]);
+    const whiteRatingColumn = column(["white rating","rating white","vit rating","rating vit","white elo","vit elo"]);
+    const blackRatingColumn = column(["black rating","rating black","svart rating","rating svart","black elo","svart elo"]);
+    let completed = 0;
+    for (let index = headerIndex + 1; index < rows.length; index++) {
+      const row = rows[index];
+      const white = row[whiteColumn] || "";
+      const black = row[blackColumn] || "";
+      const rawResult = row[resultColumn] || "";
+      if (!String(white).trim() || !String(rawResult).trim()) continue;
+      const result = resultCode(rawResult);
+      if (!result) throw new Error(`Okänt resultat "${rawResult}" i Round ${roundNumber}.`);
+      if (recordGame(players, roundNumber, white, black, result, row[whiteRatingColumn], row[blackRatingColumn])) completed++;
+    }
+    return completed;
+  }
+
+  function decodePlayersRows(rows, players) {
+    const headerIndex = rows.findIndex(row =>
+      row.some(cell => ["player","name","spelare","namn"].includes(normalize(cell))) &&
+      row.some(cell => ["fide rating","rating","fide","rating fide"].includes(normalize(cell)))
+    );
+    if (headerIndex < 0) throw new Error('Kolumnrubriker kunde inte hittas i fliken "Players".');
+    const header = rows[headerIndex].map(normalize);
+    const nameColumn = header.findIndex(cell => ["player","name","spelare","namn"].includes(cell));
+    const ratingColumn = header.findIndex(cell => ["fide rating","rating","fide","rating fide"].includes(cell));
+    const activeColumn = header.findIndex(cell => ["active","aktiv"].includes(cell));
+    const seedColumn = header.findIndex(cell => ["seed","rank","seed number"].includes(cell));
+    for (let index = headerIndex + 1; index < rows.length; index++) {
+      const row = rows[index];
+      const name = String(row[nameColumn] || "").trim();
+      if (!name || (activeColumn >= 0 && normalize(row[activeColumn]) === "n")) continue;
+      if (!players.has(name)) players.set(name, emptyPlayer(name));
+      const player = players.get(name);
+      player.rating = Number(row[ratingColumn]) || 0;
+      player.seed = Number(row[seedColumn]) || player.seed;
+    }
+  }
+
+  function fetchSheet(sheetName) {
+    return new Promise((resolve,reject) => {
+      const callbackName = `__sheetData${Date.now()}${Math.random().toString(36).slice(2)}`;
+      const script = document.createElement("script");
+      let timeout;
+      const cleanup = () => {
+        window.clearTimeout(timeout);
+        delete window[callbackName];
+        script.remove();
+      };
+      window[callbackName] = response => {
+        cleanup();
+        if (response.status !== "ok" || !response.table) {
+          reject(new Error(`Google Sheets kunde inte läsa fliken "${sheetName}". Kontrollera att arket är delat med visningsbehörighet.`));
+          return;
+        }
+        const rows = [response.table.cols.map(column => column.label)];
+        response.table.rows.forEach(dataRow => {
+          rows.push(response.table.cols.map((_,index) => {
+            const cell = dataRow.c[index];
+            return cell ? (cell.f !== undefined ? cell.f : cell.v) : "";
+          }));
+        });
+        resolve(rows);
+      };
+      script.onerror = () => {
+        cleanup();
+        reject(new Error(`Google Sheets-fliken "${sheetName}" kunde inte hämtas. Kontrollera internetanslutningen och delningsbehörigheten.`));
+      };
+      timeout = window.setTimeout(() => {
+        cleanup();
+        reject(new Error(`Tidsgränsen överskreds när "${sheetName}" hämtades från Google Sheets.`));
+      }, 15000);
+      script.src = `https://docs.google.com/spreadsheets/d/${spreadsheetId}/gviz/tq?tqx=${encodeURIComponent(`out:json;responseHandler:${callbackName}`)}&sheet=${encodeURIComponent(sheetName)}`;
+      document.head.append(script);
+    });
+  }
+
+  function formatPoints(points) {
+    return Number.isInteger(points) ? String(points) : points.toLocaleString("sv-SE", { minimumFractionDigits:1, maximumFractionDigits:1 });
+  }
+
+  function getStandings(players) {
+    const all = Array.from(players.values());
+    const scores = new Map(all.map(player => [player.name, player.score]));
+    all.forEach(player => {
+      player.buchholz = player.results.reduce((sum, game) => sum + (game.opponent === "Frirond" ? 0 : (scores.get(game.opponent) || 0)), 0);
+    });
+    return all.sort((a,b) => b.score - a.score || b.buchholz - a.buchholz || b.rating - a.rating || a.name.localeCompare(b.name, "sv"));
+  }
+
+  function svgElement(tag, attributes) {
+    const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    Object.entries(attributes || {}).forEach(([key,value]) => element.setAttribute(key, value));
+    return element;
+  }
+
+  function smoothPath(points, pillWidth) {
+    if (points.length < 2) return "";
+    return points.slice(1).map((second,index) => {
+      const first = points[index];
+      const startX = first.x + pillWidth / 2;
+      const endX = second.x - pillWidth / 2;
+      const distance = endX - startX;
+      const stub = Math.min(16, distance * .2);
+      const curveStart = startX + stub;
+      const curveEnd = endX - stub;
+      const handle = (curveEnd - curveStart) * .45;
+      return `M ${startX} ${first.y} L ${curveStart} ${first.y} C ${curveStart + handle} ${first.y} ${curveEnd - handle} ${second.y} ${curveEnd} ${second.y} L ${endX} ${second.y}`;
+    }).join(" ");
+  }
+
+  function renderChart(tournament, streamPlayers) {
+    const rounds = [0, ...tournament.rounds];
+    const maxNameLength = Math.max(...streamPlayers.map(player => player.name.length));
+    const pillWidth = maxNameLength * 6.2 + 34;
+    const margin = { top:20, right:Math.max(140, pillWidth / 2 + 16), bottom:50, left:Math.max(68, pillWidth / 2 + 12) };
+    const tieGap = 28;
+    const minimumStep = pillWidth + 80;
+    const width = Math.max(1160, margin.left + margin.right + (rounds.length - 1) * minimumStep);
+    const playedRounds = new Map(streamPlayers.map(player => [
+      player.name,
+      new Set(player.results.map(result => result.round))
+    ]));
+    const layouts = rounds.map(round => {
+      const groupsByScore = new Map();
+      const roundPlayers = round === 0
+        ? streamPlayers
+        : streamPlayers.filter(player => playedRounds.get(player.name).has(round));
+      roundPlayers.forEach(player => {
+        const score = player.scoresByRound.get(round) || 0;
+        if (!groupsByScore.has(score)) groupsByScore.set(score, []);
+        groupsByScore.get(score).push(player);
+      });
+      const groups = Array.from(groupsByScore, ([score,players]) => ({ score, players }))
+        .sort((a,b) => b.score - a.score);
+      groups.forEach(group => group.players.sort((a,b) =>
+        (b.buchholzByRound.get(round) || 0) - (a.buchholzByRound.get(round) || 0) ||
+        b.rating - a.rating || a.seed - b.seed || a.name.localeCompare(b.name, "sv")
+      ));
+      let totalHeight = groups.reduce((sum,group) => sum + Math.max(14, (group.players.length - 1) * tieGap + 14), 0);
+      for (let index = 0; index < groups.length - 1; index++) {
+        totalHeight += 10 + (groups[index].score - groups[index + 1].score) * 24;
+      }
+      let cursor = -totalHeight / 2;
+      const positions = new Map();
+      const ranks = new Map();
+      let place = 1;
+      groups.forEach((group,index) => {
+        const groupHeight = Math.max(14, (group.players.length - 1) * tieGap + 14);
+        const center = cursor + groupHeight / 2;
+        group.players.forEach((player,playerIndex) => {
+          positions.set(player.name, center + (playerIndex - (group.players.length - 1) / 2) * tieGap);
+          ranks.set(player.name, place++);
+        });
+        cursor += groupHeight;
+        if (index < groups.length - 1) {
+          cursor += 10 + (group.score - groups[index + 1].score) * 24;
+        }
+      });
+      return { round, groups, positions, ranks, totalHeight };
+    });
+    const maxLayoutHeight = Math.max(...layouts.map(layout => layout.totalHeight));
+    const height = Math.max(390, margin.top + margin.bottom + maxLayoutHeight + 34);
+    const plotWidth = width - margin.left - margin.right;
+    const x = index => margin.left + index / (rounds.length - 1) * plotWidth;
+    const centerY = margin.top + (height - margin.top - margin.bottom) / 2;
+    const yByRound = new Map(layouts.map(layout => [
+      layout.round,
+      new Map(Array.from(layout.positions, ([name,offset]) => [name,centerY + offset]))
+    ]));
+    const rankByRound = new Map(layouts.map(layout => [layout.round, layout.ranks]));
+    const leader = tournament.standings[0];
+    const colors = new Map(streamPlayers.map((player,index) => [player.name, palette[index % palette.length]]));
+    const svg = svgElement("svg", { class:"chart", viewBox:`0 0 ${width} ${height}`, role:"img", "aria-label":"Bump chart över spelarnas ställning och poängskillnad per rond" });
+    svg.style.minWidth = `${width}px`;
+    const xAxis = svgElement("line", { x1:margin.left, x2:width-margin.right, y1:height-margin.bottom, y2:height-margin.bottom, stroke:"#52675e", "stroke-width":1.2 });
+    svg.append(xAxis);
+    rounds.forEach((round,index) => {
+      const axis = svgElement("line", { x1:x(index), x2:x(index), y1:margin.top, y2:height-margin.bottom, stroke:"#263a32", "stroke-width":1 });
+      const label = svgElement("text", { x:x(index), y:height-margin.bottom+22, fill:"#9aada3", "font-size":12, "text-anchor":"middle" });
+      label.textContent = round === 0 ? "Start" : `Rond ${round}`;
+      svg.append(axis,label);
+    });
+
+    const pointsByPlayer = new Map();
+    streamPlayers.forEach(player => {
+      const points = rounds.flatMap((round,index) => {
+        if (round !== 0 && !playedRounds.get(player.name).has(round)) return [];
+        return [{
+          round, x:x(index), y:yByRound.get(round).get(player.name),
+          score:player.scoresByRound.get(round) || 0
+        }];
+      });
+      pointsByPlayer.set(player.name, points);
+      const path = svgElement("path", {
+        d:smoothPath(points, pillWidth),
+        fill:"none",
+        stroke:colors.get(player.name),
+        "stroke-width":player === leader ? 5.5 : 4,
+        "stroke-linecap":"round",
+        "stroke-linejoin":"round"
+      });
+      const title = svgElement("title");
+      title.textContent = `${player.name}: ${points.map(point => `${point.round === 0 ? "Start" : `Rond ${point.round}`} ${formatPoints(point.score)} p`).join(" · ")}`;
+      path.append(title);
+      svg.append(path);
+    });
+    streamPlayers.forEach(player => {
+      pointsByPlayer.get(player.name).forEach(point => {
+        const place = rankByRound.get(point.round).get(player.name);
+        const pill = svgElement("g", { "aria-label":`${place}. ${player.name}, ${formatPoints(point.score)} poäng` });
+        const markerTitle = svgElement("title");
+        markerTitle.textContent = `${place}. ${player.name} · ${point.round === 0 ? "Start" : `Rond ${point.round}`}: ${formatPoints(point.score)} p · Buchholz ${formatPoints(player.buchholzByRound.get(point.round) || 0)} · rating ${player.rating}`;
+        pill.append(markerTitle);
+        const pillLeft = point.x - pillWidth / 2;
+        const background = svgElement("rect", {
+          x:pillLeft, y:point.y - 11, width:pillWidth, height:22, rx:11,
+          fill:"#1c1f20", stroke:colors.get(player.name),
+          "stroke-width":player === leader ? 2 : 1.2
+        });
+        const position = svgElement("text", {
+          x:pillLeft + 16, y:point.y + 3.5, fill:colors.get(player.name),
+          "font-size":9, "font-weight":600, "text-anchor":"middle"
+        });
+        position.textContent = String(place);
+        const name = svgElement("text", {
+          x:pillLeft + 28, y:point.y + 3.5, fill:"#e7eee9",
+          "font-size":10, "font-weight":player === leader ? 500 : 400
+        });
+        name.textContent = player.name;
+        pill.append(background,position,name);
+        svg.append(pill);
+      });
+    });
+    chartArea.replaceChildren(svg);
+  }
+
+  function renderStandings(standings, colors) {
+    standingsBody.replaceChildren();
+    standings.forEach((player,index) => {
+      const row = document.createElement("tr");
+      if (player === standings[0]) row.className = "leader-row";
+      [String(index+1),player.name,String(player.played),String(player.wins),String(player.draws),String(player.losses),formatPoints(player.score)].forEach((value,column) => {
+          const cell = document.createElement("td");
+          if (column === 1) {
+            cell.className = "name-cell";
+            const mark = document.createElement("span");
+            mark.className = "player-mark";
+            mark.style.backgroundColor = colors.get(player.name);
+            mark.setAttribute("aria-hidden", "true");
+            cell.append(mark, document.createTextNode(value));
+          } else {
+            cell.textContent = value;
+          }
+          row.append(cell);
+      });
+      standingsBody.append(row);
+    });
+  }
+
+  async function loadTournament() {
+    try {
+      const players = new Map();
+      const rounds = [];
+      const [playerRows,...roundData] = await Promise.all([
+        fetchSheet("Players"),
+        ...roundNames.map(roundName => fetchSheet(roundName))
+      ]);
+      decodePlayersRows(playerRows, players);
+      for (let index = 0; index < roundData.length; index++) {
+        const rows = roundData[index];
+        const completed = decodeRoundRows(index + 1, rows, players);
+        if (completed) rounds.push(index + 1);
+      }
+      if (!players.size || !rounds.length) throw new Error("Turneringsarket är tillgängligt, men inga spelade resultat kunde hittas.");
+      const standings = getStandings(players);
+      const lastRound = Math.max(...rounds);
+      const timelineRounds = Array.from({ length:lastRound }, (_,index) => index + 1);
+      players.forEach(player => {
+        const pointsByRound = new Map();
+        player.results.forEach(result => {
+          pointsByRound.set(result.round, (pointsByRound.get(result.round) || 0) + result.points);
+        });
+        player.scoresByRound = new Map([[0,0]]);
+        player.buchholzByRound = new Map([[0,0]]);
+        let score = 0;
+        timelineRounds.forEach(round => {
+          score += pointsByRound.get(round) || 0;
+          player.scoresByRound.set(round, score);
+        });
+      });
+      players.forEach(player => {
+        timelineRounds.forEach(round => {
+          const buchholz = player.results
+            .filter(result => result.round <= round && result.opponent !== "Frirond")
+            .reduce((sum,result) => {
+              const opponent = players.get(result.opponent);
+              return sum + (opponent ? opponent.scoresByRound.get(round) || 0 : 0);
+            }, 0);
+          player.buchholzByRound.set(round, buchholz);
+        });
+      });
+      const streamPlayers = Array.from(players.values()).sort((a,b) =>
+        b.seed - a.seed || a.rating - b.rating || a.name.localeCompare(b.name, "sv")
+      );
+      const colors = new Map(streamPlayers.map((player,index) => [player.name, palette[index % palette.length]]));
+      renderChart({ standings, rounds:timelineRounds }, streamPlayers);
+      renderStandings(standings, colors);
+    } catch (error) {
+      const message = error.message || "Turneringsresultaten kunde inte hämtas.";
+      chartArea.innerHTML = `<div class="chart-empty"><p>${escapeHtml(message)}</p></div>`;
+      standingsBody.innerHTML = `<tr><td class="error" colspan="7">${escapeHtml(message)}</td></tr>`;
+    }
+  }
+
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, char => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[char]));
+  }
+
+  loadTournament();
+  window.setInterval(loadTournament, 60000);
+})();
+</script>
+</body>
+</html>
