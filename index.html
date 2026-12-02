@@ -19,7 +19,7 @@
   .chart-card { overflow:hidden; border:1px solid var(--line); background:var(--surface); box-shadow:0 18px 48px rgb(0 0 0 / .22); }
   .chart-scroll,.standings-wrap { overflow-x:auto; }
   .chart-wrap { min-height:310px; padding:10px 10px 0; }
-  .chart { display:block; width:100%; min-width:960px; height:auto; overflow:visible; }
+  .chart { display:block; width:100%; height:auto; overflow:visible; }
   .chart-empty { display:grid; min-height:285px; place-content:center; padding:24px; color:var(--muted); text-align:center; }
   .chart-empty p { max-width:500px; margin:0; font-size:.88rem; line-height:1.5; }
   .standings-wrap { border:1px solid var(--line); background:var(--surface); box-shadow:0 14px 36px rgb(0 0 0 / .18); }
@@ -313,7 +313,6 @@
     const leader = tournament.standings[0];
     const colors = new Map(streamPlayers.map((player,index) => [player.name, palette[index % palette.length]]));
     const svg = svgElement("svg", { class:"chart", viewBox:`0 0 ${width} ${height}`, role:"img", "aria-label":"Bump chart över spelarnas ställning och poängskillnad per rond" });
-    svg.style.minWidth = `${width}px`;
     const xAxis = svgElement("line", { x1:margin.left, x2:width-margin.right, y1:height-margin.bottom, y2:height-margin.bottom, stroke:"#52675e", "stroke-width":1.2 });
     svg.append(xAxis);
     rounds.forEach((round,index) => {
